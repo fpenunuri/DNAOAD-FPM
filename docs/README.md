@@ -1,196 +1,51 @@
-# DNAOAD-FPM Package
-*A Fortran implementation of dual numbers for arbitrary-order automatic differentiation*
+# DNAOAD-FPM module reference
 
----
+For build commands and a complete first example, see the [project README](../README.md).
 
-## A. `module config_mode`
-This module defines:
-- The preprocessor parameter `prec` for `real64` and `real128` precision.  
-- The parameter `max_order_dualzn = MAX_ORDER_DUALZN`, which by default is set to **5**.
+## Precision and capacity
 
----
+[`config_mod`](../src/config_mod.F90) exports two integer parameters. `prec` selects the real kind of each part of a complex component (default `real64`, or `real128` with `-DUSE_REAL128`). `max_order_dualzn` gives the compiled capacity (default 5, configurable with `-DMAX_ORDER_DUALZN=N`). Recompile the library and its client with consistent settings when changing either parameter.
 
-## B. `module dualzn_mod`
-This module provides the **core implementation** of dual numbers.
+## Dual numbers
 
-### I. Definition of the dual number type
-```fortran
-type, public :: dualzn
-  complex(prec), dimension(0:max_order_dualzn) :: f
-  integer :: ord
-end type dualzn
-```
+[`dualzn_mod`](../src/dualzn_mod.f90) exports the type `dualzn`. For an object `x`, `x%ord` is the active order and `x%f(0:x%ord)` holds its active complex components. Seed a variable at `x0` by initializing the desired order, setting component zero to `x0` and, for orders of at least one, setting component one to unity. With this seed the output components are ordinary derivatives with respect to that variable. Use equal active orders when combining dual operands.
 
-- `max_order_dualzn` specifies the maximum derivative order supported.  
-  - In practice, derivatives beyond the 4th order are rarely required.  
-  - Higher orders are theoretically possible but may suffer from numerical precision issues.  
+| Call | Meaning |
+|---|---|
+| `call initialize_dualzn(x,n)` | Set the active order and zero components 0 through n. Requires an order from zero through the compiled capacity. Read only active components. |
+| `f_part(x,k)` | Read active component k with index checking. |
+| `call f_set_part(x,y,k)` | Set active component k to a value y of type `complex(prec)`, with index checking. |
+| `xto_dzn(x,n)` | Convert a supported numeric value to a constant dual of order n. For a dual input, copy the common active components and zero any added orders. |
+| `xto_complex(x)` | Convert a supported integer, real or complex value to `complex(prec)`. To extract the value of a dual, use `f_part(x,0)`. |
 
-- `f(n)` stores the *n*-th coefficient of the dual number.  
-- `ord` stores the current order of the dual number, with `0 <= ord <= max_order_dualzn`.  
+These procedures are elemental and can also be used on arrays. Assignment between objects of type `dualzn` uses ordinary Fortran assignment. To initialize a constant dual from a scalar, specify its order explicitly, for example `x = xto_dzn(2.0_prec, 4)`.
 
-> ⚠️ **Note:** Accessing `f(n)` with `ord < n <= max_order_dualzn` is technically possible, but such values are either zero or undefined. Instead, use `f_part` and `f_set_part`.
+### Arithmetic and elementary functions
 
-### Overloaded operators
-```
-==, /=, +, -, *, /, **
-```
-Intrinsic assignment (`=`) is **not overloaded**. Fortran already supports assignment between identical types . For cross-type conversions, use the xto_dzn function.
+- Arithmetic operators: unary and binary `+` and `-`, multiplication, division and exponentiation.
+- Equality operators: `==` and `/=` for two dual operands. Equality compares the active orders and all active components exactly.
+- Trigonometric and hyperbolic functions: `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh`, `asinh`, `acosh`, `atanh`.
+- Other functions: `exp`, `log`, `sqrt`, `conjg`, `inv`, `absx`. For a dual input, `inv` computes the reciprocal and `absx` multiplies every active component by the branch factor `z/sqrt(z*z)`, where `z` is the value component. This expression requires a nonzero denominator.
 
-Example:
-```fortran
-d = xto_dzn(x, n)
-```
+Use the overloaded functions directly in expressions such as `exp(sin(x))`. Internally, functions using generic composition obtain the derivatives of the outer function and combine them with the inner derivatives using one shared table of partial Bell polynomials per composition. The helper `compose_dual` is private.
 
-Rationale:
-- Overloading assignment may introduce ambiguities.  
-- Explicit conversion ensures clarity and predictability.
+### Array operations
 
----
+- `sum` and `product`: reduce a rank-one or rank-two dual array to a scalar, or reduce a rank-two dual array along one dimension.
+- `matmul`: supports matrix–matrix products involving dual matrices. Matrix–vector and vector–matrix overloads accept a rank-two dual matrix and a conformable vector. See the interfaces in the module for the supported operand kinds.
 
-### II. Core constructors and utilities
+## Differential operators
 
-#### 1. `subroutine initialize_dualzn(zdn, n)`
-Initializes a dual number of order `n`.  
-- Sets `ord` and zeroes `f(0:n)`.  
-- Coefficients beyond `n` remain undefined.
+[`diff_mod`](../src/diff_mod.f90) provides the following public calls. In the table, q is a point, u and v are directions (all rank-one arrays of `complex(prec)`), and n is the number of outputs of a vector-valued function.
 
-Usage:
-```fortran
-call initialize_dualzn(z, n)   ! scalar
-call initialize_dualzn(Z, n)   ! array, elementwise
-```
+| Call | Result |
+|---|---|
+| `d1fscalar(f,v,q)` | First directional derivative of a scalar function along v. |
+| `d2fscalar(f,v,q)` | Second directional derivative along v. |
+| `d2fscalar(f,u,v,q)` | Mixed second directional derivative along u and v. |
+| `d1fvector(f,v,q,n)` | Jacobian–vector product with n components. |
+| `gradient(f,q)` | Gradient of a scalar function, with one entry per input. |
+| `Hessian(f,q)` | Hessian of a scalar function. |
+| `Jacobian(f,q,n)` | Jacobian of a vector function, with n rows and one column per input. |
 
-#### 2. `function f_part(x, k)`
-Returns the coefficient `f(k)` of a dual number (scalar or array).  
-Safer than direct access `x%f(k)`.
-
-Usage:
-```fortran
-fr = f_part(x, k)   ! scalar
-fr = f_part(X, k)   ! array, elementwise
-```
-
-#### 3. `subroutine f_set_part(x, y, k)`
-Assigns the coefficient `f(k)` of a dual number (scalar or array).
-
-Usage:
-```fortran
-call f_set_part(x, y, k)   ! scalar
-call f_set_part(X, y, k)   ! array, elementwise
-```
-
-#### 4. `function xto_dzn(X, n)`
-Constructs and returns a new `dualzn` of order `n` from `X` (does not modify `X`).
-
-
-Example (coefficients shown as arrays):
-```fortran
-X%f(0:2) = [0, 1, 2]  ! dualzn of order 2
-Y = xto_dzn(X, 1)     ! --> [0, 1]
-Y = xto_dzn(X, 4)     ! --> [0, 1, 2, 0, 0]
-Y = xto_dzn(0, 3)     ! --> [0, 0, 0, 0]
-```
-
-#### 5. `function xto_complex(X)`
-Returns a new `complex(prec)` value constructed from `X`. The argument `X` is unchanged.
-
-
-Usage:
-```fortran
-fr = xto_complex(X)
-```
-
----
-
-### III. Mathematical functions
-The following **elemental, intrinsic-like** functions are overloaded:
-
-`sin, cos, tan, exp, log, sqrt, asin, acos, atan, asinh, acosh, atanh, sinh, cosh, tanh, atan2, conjg`  
-
-Additional functions:  
-- `inv(r) = 1/r`  
-- `absx(r) = sqrt(r*r)`  
-
----
-
-### IV. Array and matrix operations
-- `matmul(A, B)` → both arguments must be rank-2 arrays.  
-- `sum(A)` or `sum(A, direction)`  
-- `product(A)` or `product(A, direction)`  
-
----
-
-## C. `module diff_mod`
-This module contains some directional derivatives and differential operators.
-
-### Interfaces
-
-I. **`fsdual`**: Abstract interface for a scalar dual function  
-   \( f:\mathbb{D}^m \to \mathbb{D} \)  
-   ```fortran
-   abstract interface
-      function fsdual(xd) result(frsd)
-        use dualzn_mod
-        type(dualzn), intent(in), dimension(:) :: xd
-        type(dualzn) :: frsd
-      end function fsdual
-   end interface
-   ```
-
-II. **`fvecdual`**: Abstract interface for a vector dual function  
-   \( f:\mathbb{D}^m \to \mathbb{D}^n \)  
-   ```fortran
-   abstract interface
-      function fvecdual(xd) result(frd)
-        use dualzn_mod
-        type(dualzn), intent(in), dimension(:)  :: xd
-        type(dualzn), allocatable, dimension(:) :: frd
-      end function fvecdual
-   end interface
-   ```
-
-### Functions
-
-1. **`dfv = d1fscalar(fsd,v,q)`**  
-   - Returns: `complex(prec)`  
-   - First-order directional derivative of a scalar function along vector `v`, evaluated at point `q`.  
-   - `fsd`: procedure(fsdual). A scalar dualzn function \( f:\mathbb{D}^m \to \mathbb{D} \).  
-   - `v`: `complex(prec), dimension(:)`. Direction vector.  
-
-2. **`d2fv = d2fscalar(fsd,v,q)`**  
-   - Returns: `complex(prec)`  
-   - Second-order directional derivative along vector `v`, at point `q`.  
-   - Equivalent to **v.H.v** (Hessian with vector `v`) but more efficient.  
-
-3. **`d2fv = d2fscalar(fsd,u,v,q)`**  
-   - Returns: `complex(prec)`  
-   - Second-order directional derivative along vectors `u`, `v`, at point `q`.  
-   - Equivalent to **u.H.v** (Hessian with vectors `u`, `v`) but more efficient.  
-
-4. **`dfvecv = d1fvector(fvecd,v,q,n)`**  
-   - Returns: `complex(prec), dimension(n)`  
-   - First-order directional derivative of a vector function along vector `v`, evaluated at `q`.  
-   - Equivalent to **J.v** (Jacobian with vector `v`) but more efficient.  
-
-5. **`H = Hessian(fsd,q)`**  
-   - Returns: `complex(prec), dimension(size(q),size(q))`  
-   - Computes the Hessian matrix of a scalar function at point `q`.  
-
-6. **`J = Jacobian(fvecd,q,n)`**  
-   - Returns: `complex(prec), dimension(n,size(q))`  
-   - Computes the Jacobian matrix of a vector function at point `q`.  
-
-7. **`G = gradient(fsd,q)`**  
-   - Returns: `complex(prec), dimension(size(q))`  
-   - Computes the gradient vector of a scalar function at point `q`.  
-
-
----
-## D. `module test_functions_mod`
-This module provides examples of two types of functions:  
-- a scalar function defined on a vector variable, and  
-- a vector function defined on vector variables.  
-
-These are used in example **ex3**.
-
----
+Supply a function accepting an assumed-shape rank-one `type(dualzn), intent(in)` argument. A scalar callback returns one `dualzn`; a vector callback returns an allocatable rank-one array of `dualzn`. First-order operators require a compiled capacity of at least one and second-order operators require at least two. [Example 3](../app/ex3.f90) shows calls using the example callbacks in [test_functions_mod](../src/test_functions_mod.f90).

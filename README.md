@@ -1,70 +1,55 @@
-# DNAOAD (FPM Version)  
-## Dual Numbers for Arbitrary Order Automatic Differentiation in Modern Fortran
+# DNAOAD-FPM
 
-This repository provides a [Fortran Package Manager (fpm)](https://fpm.fortran-lang.org/) compatible version of the dual number implementation for arbitrary-order automatic differentiation (DNAOAD).
+DNAOAD-FPM implements complex dual numbers in modern Fortran for automatic differentiation through a user-selected order. A numerical routine can return a dual number and pass it to the next routine, carrying the value and its derivatives through the calculation.
 
-⚠️ **Note:** The core code is essentially the same as in the original repository [fpenunuri/DNAOAD](https://github.com/fpenunuri/DNAOAD), with some changes for FPM compatibility. For more information, see the preprint:
-📄 [arXiv:2501.04159](https://doi.org/10.48550/arXiv.2501.04159)
+## Build and run
 
----
-
-## 📁 Project Structure
-
-- `src/` — Fortran source modules  
-- `app/` — Executable programs  
-- `docs/` — Documentation of module functions  
-- `fpm.toml` — Project configuration file  
-
----
-
-## 📦 Requirements
-
-- A Fortran compiler (e.g., `gfortran`, `ifx`)  
-- A recent version of `fpm`  
-
-To install `fpm`, visit:  
-👉 https://github.com/fortran-lang/fpm
-
----
-
-## 🛠️ Building with `ifx` (default: `real64`)
-
-From the project root:
+From the project root, use the [Fortran Package Manager (fpm)](https://fpm.fortran-lang.org/) and a Fortran compiler. For example, run the included order-five calculation with either compiler:
 
 ```bash
-FPM_FC=ifx fpm build
-```
-
----
-
-## ▶️ Running Examples
-
-### Example 1 (default `real64`, max order = 5)
-
-```bash
+FPM_FC=gfortran fpm run ex1
 FPM_FC=ifx fpm run ex1
 ```
 
-### Example 2 (requires higher order derivatives)
-
-By default, `MAX_ORDER_DUALZN = 5`. The example `ex2` requires **at least 10**:
+The default build uses complex components of kind `real64` and supports orders 0 through 5. Select a larger capacity at compile time for the order-ten example:
 
 ```bash
-FPM_FC=ifx fpm run --flag "-DMAX_ORDER_DUALZN=10" ex2
+FPM_FC=gfortran fpm run --flag "-DMAX_ORDER_DUALZN=10" ex2
 ```
 
----
-
-## ⚙️ Using `real128` Precision
-
-To build and run using `real128` precision:
+To select higher precision on a compiler supporting `real128`, add `-DUSE_REAL128` to the same flag string. The third example uses directional derivatives, gradients, Jacobians and Hessians:
 
 ```bash
-FPM_FC=ifx fpm build --flag "-DUSE_REAL128"
+FPM_FC=gfortran fpm run ex3
 ```
 
-Run `ex2` with higher derivative order:
+## Differentiate an expression
 
-```bash
-FPM_FC=ifx fpm run --flag "-DUSE_REAL128 -DMAX_ORDER_DUALZN=10" ex2
+Seed the independent variable with first derivative one. Ordinary derivatives of all active orders are available from a single evaluation:
+
+```fortran
+program composition
+  use config_mod, only: prec
+  use dualzn_mod, only: dualzn, initialize_dualzn, sin, exp
+  implicit none
+  type(dualzn) :: x, y
+  integer :: k
+
+  call initialize_dualzn(x, 4)
+  x%f(0) = 0.5_prec
+  x%f(1) = 1.0_prec
+  y = exp(sin(x))
+  do k = 0, y%ord
+     print *, k, y%f(k)
+  end do
+end program composition
 ```
+
+Here `y%f(0)` is the function value and `y%f(k)` is its ordinary derivative of order `k` at 0.5. Divide by `k!` when constructing a Taylor polynomial.
+
+## Documentation and paper
+
+- [Module and interface reference](docs/README.md)
+- [Runnable Fortran examples](app/)
+- [Preprint on arXiv](https://doi.org/10.48550/arXiv.2501.04159)
+- [Standalone DNAOAD repository](https://github.com/fpenunuri/DNAOAD)

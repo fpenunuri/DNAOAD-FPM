@@ -18,7 +18,6 @@ module dualzn_mod
 
   public :: initialize_dualzn, f_part, f_set_part
   public :: xto_dzn, xto_complex
-  !public :: Dnd  !use this function to "dualize" other functions
 
   public :: inv, sin, cos, tan, exp, log, sqrt, asin, acos, atan, asinh
   public :: acosh, atanh, sinh, cosh, tanh, absx, atan2, conjg
@@ -796,13 +795,8 @@ contains
   elemental function inv(g) result(fr)
     type(dualzn), intent(in) :: g
     type(dualzn) :: fr
-    integer :: k
 
-    call initialize_dualzn(fr,g%ord)
-
-    do k=0,g%ord
-       fr%f(k) = Dnd(invzdn,g,k)
-    end do
+    fr = compose_dual(invzdn, g)
   end function inv
 
   pure function invzdn(z,nrd) result(fr)
@@ -825,13 +819,8 @@ contains
   elemental function sind_(g) result(fr)
     type(dualzn), intent(in) :: g
     type(dualzn) :: fr
-    integer :: k
 
-    call initialize_dualzn(fr,g%ord)
-
-    do k=0,g%ord
-       fr%f(k) = Dnd(sinzdn,g,k)
-    end do
+    fr = compose_dual(sinzdn, g)
   end function sind_
 
   pure function sinzdn(z,nrd) result(fr)
@@ -875,13 +864,8 @@ contains
   elemental function expd(g) result(fr)
     type(dualzn), intent(in) :: g
     type(dualzn) :: fr
-    integer :: k
 
-    call initialize_dualzn(fr,g%ord)
-
-    do k=0,g%ord
-       fr%f(k) = Dnd(expzdn,g,k)
-    end do
+    fr = compose_dual(expzdn, g)
   end function expd
 
   pure function expzdn(z,nrd) result(fr)
@@ -902,13 +886,8 @@ contains
   elemental function logd(g) result(fr)
     type(dualzn), intent(in) :: g
     type(dualzn) :: fr
-    integer :: k
 
-    call initialize_dualzn(fr,g%ord)
-
-    do k=0,g%ord
-       fr%f(k) = Dnd(logzdn,g,k)
-    end do
+    fr = compose_dual(logzdn, g)
   end function logd
 
   pure function logzdn(z,nrd) result(fr)
@@ -968,13 +947,8 @@ contains
   elemental function atanhd(g) result(fr)
     type(dualzn), intent(in) :: g
     type(dualzn) :: fr
-    integer :: k
 
-    call initialize_dualzn(fr,g%ord)
-
-    do k=0,g%ord
-       fr%f(k) = Dnd(atanhzdn,g,k)
-    end do
+    fr = compose_dual(atanhzdn, g)
   end function atanhd
 
   pure function atanhzdn(z,nrd) result(fr)
@@ -1014,13 +988,8 @@ contains
   elemental function acoshd(g) result(fr)
     type(dualzn), intent(in) :: g
     type(dualzn) :: fr
-    integer :: k
 
-    call initialize_dualzn(fr,g%ord)
-
-    do k=0,g%ord
-       fr%f(k) = Dnd(acoshzdn,g,k)
-    end do
+    fr = compose_dual(acoshzdn, g)
   end function acoshd
 
   pure function acoshzdn(z,nrd) result(fr)
@@ -1059,13 +1028,8 @@ contains
   elemental function asinhd(g) result(fr)
     type(dualzn), intent(in) :: g
     type(dualzn) :: fr
-    integer :: k
 
-    call initialize_dualzn(fr,g%ord)
-
-    do k=0,g%ord
-       fr%f(k) = Dnd(asinhzdn,g,k)
-    end do
+    fr = compose_dual(asinhzdn, g)
   end function asinhd
 
   pure function asinhzdn(z, nrd) result(fr)
@@ -1105,13 +1069,8 @@ contains
   elemental function atand_(g) result(fr)
     type(dualzn), intent(in) :: g
     type(dualzn) :: fr
-    integer :: k
 
-    call initialize_dualzn(fr,g%ord)
-
-    do k=0,g%ord
-       fr%f(k) = Dnd(atanzdn,g,k)
-    end do
+    fr = compose_dual(atanzdn, g)
   end function atand_
 
   pure function atanzdn(z,nrd) result(fr)
@@ -1150,13 +1109,8 @@ contains
   elemental function acosd_(g) result(fr)
     type(dualzn), intent(in) :: g
     type(dualzn) :: fr
-    integer :: k
 
-    call initialize_dualzn(fr,g%ord)   
-
-    do k=0,g%ord
-       fr%f(k) = Dnd(acoszdn,g,k)
-    end do
+    fr = compose_dual(acoszdn, g)
   end function acosd_
 
   pure function acoszdn(z, nrd) result(fr)
@@ -1194,13 +1148,8 @@ contains
   elemental function asind_(g) result(fr)
     type(dualzn), intent(in) :: g
     type(dualzn) :: fr
-    integer :: k
 
-    call initialize_dualzn(fr,g%ord)
-
-    do k=0,g%ord
-       fr%f(k) = Dnd(asinzdn,g,k)
-    end do
+    fr = compose_dual(asinzdn, g)
   end function asind_
 
   pure function asinzdn(z,nrd) result(fr)
@@ -1703,37 +1652,42 @@ contains
   end function prodR1dzn
   !---------------------------------------------------------------------
   
-  !! chain rule, D^n (f(g))
-  !! It is declared `recursive` because, when “dualizing” some
-  !! functions, it can be convenient to reuse already dualized routines,
-  !! even though this function does not directly call itself. 
-  recursive pure function Dnd(fc,gdual,n) result(dnfc)
+  ! Faà di Bruno for all active orders, using unscaled derivatives.
+  pure recursive function compose_dual(fc, g) result(fr)
     procedure(funzdual) :: fc
-    type(dualzn), intent(in) :: gdual
-    integer, intent(in) :: n
-    complex(prec) :: dnfc
-    type(dualzn) :: fvd
-    complex(prec) :: g0, suma
-    complex(prec), allocatable, dimension(:) :: xvg
-    integer :: k, j
+    type(dualzn), intent(in) :: g
+    type(dualzn) :: fr, outer
+    complex(prec) :: bell(0:g%ord, 0:g%ord), term
+    real(prec) :: choose(0:g%ord-1, 0:g%ord-1)
+    integer :: n, k, j
 
-    g0 = gdual%f(0)
-    fvd = fc(g0,gdual%ord) 
-    if(n==0) then
-       dnfc = fvd%f(0)
-    else
-       suma = 0
-       do k=1,n
-          allocate(xvg(1:n-k+1))
-          do j=1,n-k+1
-             xvg(j) = gdual%f(j)
-          end do
-          suma = suma + fvd%f(k)*BellY(n,k,xvg)
-          deallocate(xvg)
+    call initialize_dualzn(fr, g%ord)
+    outer = fc(g%f(0), g%ord)
+    fr%f(0) = outer%f(0)
+    if (g%ord == 0) return
+
+    ! Pascal's triangle. Only entries on or below the diagonal are used.
+    do n = 0, g%ord-1
+       choose(n, 0) = 1.0_prec
+       choose(n, n) = 1.0_prec
+       do j = 1, n-1
+          choose(n, j) = choose(n-1, j-1) + choose(n-1, j)
        end do
-       dnfc = suma
-    end if
-  end function Dnd
+    end do
+
+    bell(0, 0) = 1.0_prec
+    bell(1:g%ord, 0) = 0.0_prec
+    do n = 1, g%ord
+       do k = 1, n
+          term = 0.0_prec
+          do j = 1, n-k+1
+             term = term + choose(n-1, j-1)*g%f(j)*bell(n-j, k-1)
+          end do
+          bell(n, k) = term
+          fr%f(n) = fr%f(n) + outer%f(k)*term
+       end do
+    end do
+  end function compose_dual
   !---------------------------------------------------------------------
 
   ! Combinations
@@ -1753,56 +1707,4 @@ contains
     endif
   end function binomial
 
-  ! Partial Bell polynomials
-  pure function BellY(n, k, x) result(result_value)
-    integer, intent(in) :: n, k
-    complex(prec), dimension(:), intent(in) :: x
-    complex(prec) :: result_value
-    complex(prec), dimension(n+1,k+1) :: dp
-    complex(prec) :: sum_val
-    complex(prec), dimension(:), allocatable :: newx
-    integer :: nn, kk, ii, LX, nx
-
-    dp = 0.0_prec
-    dp(1, 1) = 1.0_prec  
-
-    do nn = 1, n
-       dp(nn+1, 1) = 0.0_prec
-    end do
-
-    do kk = 1, k
-       dp(1, kk+1) = 0.0_prec
-    end do
-
-    !special cases
-    if (n == 0 .and. k == 0) then
-       result_value = 1.0_prec
-       return
-    elseif (size(x) == 0) then
-       result_value = 0.0_prec
-       return
-    end if
-
-    !Main loop to compute BellY[n, k, x]
-    LX = size(x)
-    do nn = 1, n
-       do kk = 1, k
-          nx = max(nn - kk + 1, LX)
-          if (nx > 0) then
-             allocate(newx(nx))
-             newx = 0.0_prec
-             newx(1:LX) = x
-             sum_val = 0.0_prec
-             do ii = 0, nn - kk
-                sum_val = sum_val + binomial(nn - 1, ii) * &
-                     newx(ii + 1)*dp(nn - ii, kk)
-             end do
-             dp(nn + 1, kk + 1) = sum_val
-             deallocate(newx)
-          end if
-       end do
-    end do
-
-    result_value = dp(n + 1, k + 1)
-  end function BellY
 end module dualzn_mod
