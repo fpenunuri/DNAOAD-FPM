@@ -12,3 +12,7 @@ auto-tests = false
 [preprocess]
 [preprocess.cpp]
 
+[[example]]
+name = "spherical_4r"
+source-dir = "example/spherical_4r"
+main = "main.f90"
