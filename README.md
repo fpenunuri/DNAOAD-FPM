@@ -49,9 +49,11 @@ Here `y%f(0)` is the function value and `y%f(k)` is its ordinary derivative of o
 
 ## Spherical four-bar coupler
 
-Reproduce the eight angular kinematic vectors in Section 7 of the DNAOAD-FPM paper. The [example](example/spherical_4r/main.f90) evaluates the coupler at an input angle of 3π/4 and a constant input speed of 1 rad/s. It prints K₁ through K₈ in fixed coordinates, starting with angular velocity.
+The [example](example/spherical_4r/main.f90) reproduces the eight angular kinematic vectors in Section 7 of the DNAOAD-FPM paper. A single evaluation of the coupler frame gives the angular velocity and its first seven time derivatives in the fixed frame. The input crank starts at 3π/4 radians and rotates at a constant 1 rad/s.
 
-From the project root, run:
+The program prints eight rows. Row n gives the three Cartesian components of the (n−1)th time derivative of angular velocity.
+
+Run from the project root with a compiled capacity of at least 8:
 
 ```bash
 fpm run --example spherical_4r --flag "-DMAX_ORDER_DUALZN=8"
@@ -63,7 +65,7 @@ For Intel Fortran, run:
 FPM_FC=ifx fpm run --example spherical_4r --flag "-DMAX_ORDER_DUALZN=8"
 ```
 
-The example uses active order 8 with any compiled capacity of 8 or higher. The geometry and linear algebra modules come from the Fortran supplement to *Higher order angular kinematic quantities computed with dual numbers* by R. Peón-Escalante, K. B. Cantún-Avila, A. Espinosa-Romero, and F. Peñuñuri ([DOI](https://doi.org/10.1080/15397734.2025.2450505)).
+The geometry and linear algebra modules come from the Fortran supplement to *Higher order angular kinematic quantities computed with dual numbers* by R. Peón-Escalante, K. B. Cantún-Avila, A. Espinosa-Romero, and F. Peñuñuri ([DOI](https://doi.org/10.1080/15397734.2025.2450505)).
 
 ## Documentation and paper
 
